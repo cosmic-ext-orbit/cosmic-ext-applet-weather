@@ -13,6 +13,7 @@ pub struct WeatherConfig {
     pub use_fahrenheit: bool,
     pub use_ip_location: bool,
     pub use_apparent_temperature: bool,
+    pub show_both_temperatures: bool,
 }
 
 impl WeatherConfig {

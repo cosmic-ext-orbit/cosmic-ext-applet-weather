@@ -38,6 +38,7 @@ struct Weather {
     use_ip_location: bool,
     apparent_temperature: i32,
     use_apparent_temperature: bool,
+    show_both_temperatures: bool,
     size: Size,
 }
 
@@ -103,17 +104,29 @@ impl Weather {
     }
 
     fn format_temperature(&self) -> String {
-        let celsius = if self.use_apparent_temperature {
-            self.apparent_temperature
-        } else {
-            self.temperature
+        let unit = if self.use_fahrenheit { "F" } else { "C" };
+        let convert = |temp: i32| {
+            if self.use_fahrenheit {
+                (temp as f64 * 9.0 / 5.0 + 32.0).round() as i32
+            } else {
+                temp
+            }
         };
 
-        if self.use_fahrenheit {
-            let fahrenheit = (celsius as f64 * 9.0 / 5.0 + 32.0).round() as i32;
-            format!("{fahrenheit}°F")
+        let display = |t: i32| format!("{}°{unit}", convert(t));
+
+        if self.use_apparent_temperature {
+            if self.show_both_temperatures {
+                format!(
+                    "{} ({})",
+                    display(self.temperature),
+                    display(self.apparent_temperature)
+                )
+            } else {
+                display(self.apparent_temperature)
+            }
         } else {
-            format!("{}°C", celsius)
+            display(self.temperature)
         }
     }
 
@@ -138,6 +151,7 @@ pub enum Message {
     ToggleFahrenheit(bool),
     ToggleIpLocation(bool),
     ToggleApparentTemperature(bool),
+    ToggleShowBothTemperatures(bool),
 }
 
 impl cosmic::Application for Weather {
@@ -162,6 +176,7 @@ impl cosmic::Application for Weather {
                 use_fahrenheit: config.use_fahrenheit,
                 use_ip_location: config.use_ip_location,
                 use_apparent_temperature: config.use_apparent_temperature,
+                show_both_temperatures: config.show_both_temperatures,
                 config,
                 config_handler: flags.config_handler,
                 temperature: 0,
@@ -326,6 +341,15 @@ impl cosmic::Application for Weather {
                     tracing::error!("{e}");
                 }
             }
+            Message::ToggleShowBothTemperatures(value) => {
+                self.show_both_temperatures = value;
+
+                if let Some(handler) = &self.config_handler
+                    && let Err(e) = self.config.set_show_both_temperatures(handler, value)
+                {
+                    tracing::error!("{e}");
+                }
+            }
             Message::Size(size) => {
                 self.size = size;
             }
@@ -445,6 +469,28 @@ impl cosmic::Application for Weather {
                         .on_toggle(Message::ToggleApparentTemperature),
                 ),
         ));
+
+        // Show both actual and apparent temperature side by side
+        if self.use_apparent_temperature {
+            let show_both = cosmic::widget::row::with_capacity(3)
+                .push(
+                    cosmic::iced::widget::column::with_capacity(2)
+                        .push(cosmic::widget::text::body(fl!("show-both-temperatures")))
+                        .push(cosmic::widget::text::caption(fl!(
+                            "show-both-temperatures-description"
+                        )))
+                        .spacing(2),
+                )
+                .push(cosmic::widget::Space::new().width(cosmic::iced::Length::Fill))
+                .push(
+                    cosmic::widget::toggler(self.show_both_temperatures)
+                        .on_toggle(Message::ToggleShowBothTemperatures),
+                );
+
+            data = data.push(cosmic::applet::padded_control(
+                cosmic::widget::container(show_both).padding([0, 0, 0, 16]),
+            ));
+        }
 
         // Manual coordinates input (only when not using IP location)
         if !self.use_ip_location {
